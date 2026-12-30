@@ -105,7 +105,7 @@ public class WakeService extends Service {
                 System.arraycopy(feats, 96, feats, 0, feats.length - 96);
                 System.arraycopy(e, 0, feats, feats.length - 96, 96);
 
-                if (++count >= 16 && run(env, wake, feats, 1, 16, 96)[0] > 0.5f) {
+                                if (heard(run(env, wake, feats, 1, 16, 96)[0], chunk, ++count)) {
                     paused = true;
                     mic.release();
                     mic = null;
@@ -121,7 +121,27 @@ public class WakeService extends Service {
             if (mic != null) mic.release();
         }
     }
+    private int best, loud;
 
+    private boolean heard(float score, short[] chunk, int count) {
+        if (count < 16) {
+            best = 0;
+            loud = 0;
+            return false;
+        }
+        for (short s : chunk) loud = Math.max(loud, Math.abs(s));
+        best = Math.max(best, Math.round(score * 100));
+        if (count % 12 == 0) {
+            getSystemService(NotificationManager.class).notify(1,
+                    new Notification.Builder(this, "wake")
+                            .setContentTitle("JARVIS sun raha hai")
+                            .setContentText("Score: " + best + " | Awaaz: " + loud)
+                            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                            .setOnlyAlertOnce(true)
+                            .build());
+        }
+        return score > 0.25f;
+    }
     private void wakeUp() {
         getSystemService(PowerManager.class).newWakeLock(
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
