@@ -157,7 +157,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         } else if (t.contains("thank")) {
             say("You are welcome, sir.");
         } else {
-            say("Sorry sir, I cannot do that yet.");
+                        askAi(words);
         }
     }
     private void sendWhatsApp(String command) {
@@ -183,6 +183,83 @@ public class MainActivity extends Activity implements RecognitionListener {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
                     "https://wa.me/" + digits + "?text=" + Uri.encode(parts[1]))));
         }
+    }    private final org.json.JSONArray chat = new org.json.JSONArray();
+
+    private JSONObject turn(String role, String text) throws org.json.JSONException {
+        return new JSONObject().put("role", role).put("parts",
+                new org.json.JSONArray().put(new JSONObject().put("text", text)));
+    }
+
+    private void askAi(String question) {
+        android.content.SharedPreferences prefs = getSharedPreferences("jarvis", MODE_PRIVATE);
+        String key = prefs.getString("key", "");
+        if (key.isEmpty()) {
+            android.widget.EditText box = new android.widget.EditText(this);
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Gemini API key paste karo")
+                    .setView(box)
+                    .setPositiveButton("Save", (d, w) -> {
+                        prefs.edit().putString("key", box.getText().toString().trim()).apply();
+                        askAi(question);
+                    })
+                    .show();
+            return;
+        }
+        say("Let me think, sir.");
+        new Thread(() -> {
+            String reply = "Sorry sir, I could not connect. Please check the internet.";
+            try {
+                JSONObject user = turn("user", question);
+                JSONObject body = new JSONObject()
+                        .put("system_instruction", new JSONObject().put("parts",
+                                new org.json.JSONArray().put(new JSONObject().put("text",
+                                        "You are Jarvis, a friendly voice assistant. Call the user sir. "
+                                        + "Reply in simple English, at most three short sentences, "
+                                        + "with no markdown."))))
+                        .put("contents", new org.json.JSONArray(chat.toString()).put(user));
+                HttpURLConnection conn = (HttpURLConnection) new URL(
+                        "https://generativelanguage.googleapis.com/v1beta/models/"
+                        + "gemini-3.5-flash-lite:generateContent").openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(30000);
+                conn.setRequestProperty("Content-Type", "application/json");
+                conn.setRequestProperty("x-goog-api-key", key);
+                conn.setDoOutput(true);
+                conn.getOutputStream().write(body.toString().getBytes("UTF-8"));
+                int code = conn.getResponseCode();
+                if (code == 200) {
+                    String json;
+                    try (Scanner s = new Scanner(conn.getInputStream(), "UTF-8")) {
+                        json = s.useDelimiter("\\A").next();
+                    }
+                    org.json.JSONArray parts = new JSONObject(json)
+                            .getJSONArray("candidates").getJSONObject(0)
+                            .getJSONObject("content").getJSONArray("parts");
+                    StringBuilder text = new StringBuilder();
+                    for (int i = 0; i < parts.length(); i++) {
+                        text.append(parts.getJSONObject(i).optString("text"));
+                    }
+                    reply = text.toString();
+                    JSONObject model = turn("model", reply);
+                    runOnUiThread(() -> {
+                        chat.put(user);
+                        chat.put(model);
+                        while (chat.length() > 10) chat.remove(0);
+                    });
+                } else if (code == 429) {
+                    reply = "Sir, the free limit is reached. Please try later.";
+                } else if (code == 400 || code == 403) {
+                    prefs.edit().remove("key").apply();
+                    reply = "Sir, the API key did not work. Ask again and paste a new key.";
+                } else {
+                    reply = "Sorry sir, the AI service returned error " + code;
+                }
+            } catch (Exception e) {
+                android.util.Log.e("JARVIS", "AI error", e);
+            }
+            String result = reply;
+            runOnUiThread(() -> say(result));
+        }).start();
     }
     private void ask(String question, Runnable action) {
         pending = action;
