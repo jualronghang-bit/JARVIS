@@ -208,7 +208,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         for (ResolveInfo app : pm.queryIntentActivities(main, 0)) {
             String label = app.loadLabel(pm).toString();
-            if (label.equalsIgnoreCase(name.trim())) {
+                        if (label.toLowerCase(Locale.ROOT).replace(" ", "").contains(name.toLowerCase(Locale.ROOT).replace(" ", "").replace("'", ""))) {
                 Intent launch = pm.getLaunchIntentForPackage(app.activityInfo.packageName);
                 if (launch != null) {
                     say("Opening " + label + ", sir.");
