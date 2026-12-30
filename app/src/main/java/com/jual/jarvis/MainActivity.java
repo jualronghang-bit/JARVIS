@@ -115,7 +115,10 @@ public class MainActivity extends Activity implements RecognitionListener {
             }
             return;
         }
-
+        if (t.startsWith("send message to ")) {
+            sendWhatsApp(t.substring(16));
+            return;
+        }
         if (t.startsWith("reply ")) {
             NotifyService.Msg msg = NotifyService.last;
             if (msg == null) {
@@ -157,7 +160,30 @@ public class MainActivity extends Activity implements RecognitionListener {
             say("Sorry sir, I cannot do that yet.");
         }
     }
-
+    private void sendWhatsApp(String command) {
+        String[] parts = command.split(" saying ", 2);
+        if (parts.length < 2) {
+            say("Sir, say: send message to name, saying your message.");
+            return;
+        }
+        if (!allowed(Manifest.permission.READ_CONTACTS)) {
+            say("Sir, please allow contacts permission.");
+            return;
+        }
+        Uri uri = Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(parts[0]));
+        try (Cursor c = getContentResolver().query(uri,
+                new String[]{Phone.DISPLAY_NAME, Phone.NUMBER}, null, null, null)) {
+            if (c == null || !c.moveToFirst()) {
+                say("Sorry sir, I could not find " + parts[0]);
+                return;
+            }
+            String digits = c.getString(1).replaceAll("[^0-9]", "").replaceFirst("^0+", "");
+            if (digits.length() == 10) digits = "91" + digits;
+            say("Opening WhatsApp for " + c.getString(0) + ". Please press send, sir.");
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+                    "https://wa.me/" + digits + "?text=" + Uri.encode(parts[1]))));
+        }
+    }
     private void ask(String question, Runnable action) {
         pending = action;
         say(question);
