@@ -260,6 +260,55 @@ public class MainActivity extends Activity implements RecognitionListener {
             String result = reply;
             runOnUiThread(() -> say(result));
         }).start();
+    }    private final android.os.Handler ticker =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            WakeService.paused = status.getText().toString().startsWith("Sun raha")
+                    || tts.isSpeaking();
+            ticker.postDelayed(this, 200);
+        }
+    };
+
+    @Override
+    protected void onPostCreate(Bundle state) {
+        super.onPostCreate(state);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        WakeService.visible = true;
+        ticker.post(tick);
+        if (allowed(Manifest.permission.RECORD_AUDIO)) {
+            startForegroundService(new Intent(this, WakeService.class));
+        }
+        if (getIntent().getBooleanExtra("wake", false)) {
+            getIntent().removeExtra("wake");
+            ticker.postDelayed(this::listen, 1500);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        ticker.removeCallbacks(tick);
+        WakeService.visible = false;
+        WakeService.paused = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
     }
     private void ask(String question, Runnable action) {
         pending = action;
